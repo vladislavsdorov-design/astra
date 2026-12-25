@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import QrScanner from 'qr-scanner';
 import { checkPassword, errorText, handleScan, measureClockOffset, saveShift } from '../lib/api';
+import { enterFullscreen } from '../lib/fullscreen';
 import { useLeaving, useNow } from '../lib/hooks';
 import { fmtDuration, fmtTime, totals } from '../lib/time';
-import { Backdrop, Icon, Digits } from '../visuals.jsx';
+import { Digits, Icon } from '../visuals.jsx';
 import { createTracker } from './tracker';
 import { Dialog, ErrorNote, Field, useAction } from '../ui.jsx';
 
@@ -36,7 +37,7 @@ export default function Kiosk({ onExit }) {
   const [cameraError, setCameraError] = useState('');
   const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [exiting, setExiting] = useState(false);
+  const [menu, setMenu] = useState(false);
   const { shown, leaving } = useLeaving(result, 350);
 
   const onCode = async (raw) => {
@@ -127,26 +128,31 @@ export default function Kiosk({ onExit }) {
     setFacing(next);
   };
 
+  // Po odświeżeniu strony przeglądarka wraca do okna – pierwsze dotknięcie przywraca pełny ekran
   return (
-    <main className="kiosk">
-      <Backdrop />
-      <section className="kiosk-side">
-        <Digits className="kiosk-clock" value={fmtTime(now)} />
-        <p>{new Date(now).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        <h1>Pokaż kod QR z telefonu</h1>
-        <p>Pierwszy skan rozpoczyna pracę, kolejny ją kończy. Przerwę włączasz w telefonie.</p>
-        <div className="row wrap kiosk-controls">
-          <button type="button" className="btn ghost" onClick={() => setCameraOn(!cameraOn)}>{cameraOn ? 'Wyłącz kamerę' : 'Włącz kamerę'}</button>
-          {cameraOn && <button type="button" className="btn ghost" onClick={switchCamera}>Zmień kamerę</button>}
-          <button type="button" className="btn ghost" onClick={() => setExiting(true)}>Panel menedżera</button>
-        </div>
-      </section>
+    <main className="kiosk" onClick={enterFullscreen}>
       <section className="kiosk-camera">
         <div ref={screen} />
         {cameraOn && <canvas ref={overlay} aria-hidden="true" />}
-        {!cameraOn && <p>Kamera jest wyłączona.</p>}
-        {cameraOn && cameraError && <div className="camera-error"><ErrorNote>{cameraError}</ErrorNote></div>}
       </section>
+      <header className="kiosk-top">
+        <div>
+          <Digits className="kiosk-clock" value={fmtTime(now)} />
+          <p>{new Date(now).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+        </div>
+        <button type="button" className="btn ghost round" aria-label="Menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
+      </header>
+      {cameraOn && cameraError && <div className="kiosk-note"><ErrorNote>{cameraError}</ErrorNote></div>}
+      {!cameraOn && (
+        <div className="kiosk-note stack centered">
+          <p>Kamera jest wyłączona.</p>
+          <button type="button" className="btn big primary" onClick={() => setCameraOn(true)}>Włącz kamerę</button>
+        </div>
+      )}
+      <footer className="kiosk-bottom">
+        <h1>Pokaż kod QR z telefonu</h1>
+        <p>Pierwszy skan rozpoczyna pracę, kolejny ją kończy.</p>
+      </footer>
       {shown && (
         <div key={shown.type} className={`kiosk-result ${shown.type} ${leaving ? 'leaving' : ''}`} role="alert">
           <Icon name={shown.type} />
@@ -165,16 +171,35 @@ export default function Kiosk({ onExit }) {
           )}
         </div>
       )}
-      {exiting && <ExitDialog onClose={() => setExiting(false)} onExit={onExit} />}
+      {menu && (
+        <KioskMenu
+          cameraOn={cameraOn}
+          onToggle={() => { setCameraOn(!cameraOn); setMenu(false); }}
+          onSwitch={() => { switchCamera(); setMenu(false); }}
+          onClose={() => setMenu(false)}
+          onExit={onExit}
+        />
+      )}
     </main>
   );
 }
 
-function ExitDialog({ onClose, onExit }) {
+function KioskMenu({ cameraOn, onToggle, onSwitch, onClose, onExit }) {
   const [password, setPassword] = useState('');
+  const [leaving, setLeaving] = useState(false);
   const { busy, error, run } = useAction();
+  if (!leaving) {
+    return (
+      <Dialog key="menu" title="Tablet" onClose={onClose}>
+        {cameraOn && <button type="button" className="btn" onClick={onSwitch}>Zmień kamerę</button>}
+        <button type="button" className="btn" onClick={onToggle}>{cameraOn ? 'Wyłącz kamerę' : 'Włącz kamerę'}</button>
+        <button type="button" className="btn" onClick={() => setLeaving(true)}>Panel menedżera</button>
+        <button type="button" className="btn quiet" onClick={onClose}>Zamknij</button>
+      </Dialog>
+    );
+  }
   return (
-    <Dialog title="Wyjście z trybu tabletu" onClose={onClose}>
+    <Dialog key="exit" title="Wyjście z trybu tabletu" onClose={onClose}>
       <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (await run(() => checkPassword(password))) onExit(); }}>
         <Field label="Hasło menedżera" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" autoFocus required />
         <ErrorNote>{error}</ErrorNote>

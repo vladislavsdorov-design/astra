@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, configured } from './lib/firebase';
 import { useDoc } from './lib/hooks';
+import { enterFullscreen, leaveFullscreen } from './lib/fullscreen';
 import { Loading, Message, SignOutButton } from './ui.jsx';
 import { AuthScreen, FinishProfile } from './AuthScreen.jsx';
 import Employee from './employee/Employee.jsx';
@@ -19,6 +20,8 @@ export default function App() {
 
   // Tryb tabletu przetrwa odświeżenie strony – wyjście tylko po podaniu hasła
   const setKiosk = (on) => {
+    if (on) enterFullscreen();
+    else leaveFullscreen();
     if (on) localStorage.setItem(KIOSK_KEY, '1');
     else localStorage.removeItem(KIOSK_KEY);
     setKioskState(on);
