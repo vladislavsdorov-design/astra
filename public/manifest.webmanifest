@@ -1,0 +1,10 @@
+{
+  "name": "Czas pracy",
+  "short_name": "Czas pracy",
+  "lang": "pl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080808",
+  "theme_color": "#080808",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
